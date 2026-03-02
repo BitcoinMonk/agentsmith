@@ -5,43 +5,26 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 
 from .registry import ToolDef
 
 logger = logging.getLogger(__name__)
 
+# Only block truly destructive / system-altering commands
 BLOCKED_PREFIXES = (
-    "sudo", "su ", "su\t", "rm -rf /", "chmod", "chown",
-    "kill", "pkill", "killall",
-    "curl", "wget", "nc ", "nc\t", "ncat", "netcat",
-    "ssh", "scp", "sftp", "rsync",
-    "node ", "node\t", "ruby", "perl",
-    "bash", "sh ", "sh\t", "zsh", "dash", "fish",
-    "export ", "source ", "eval ", "exec ",
-    "mount", "umount",
-    "dd ", "dd\t", "mkfs", "fdisk", "parted",
-    "apt", "brew", "npm", "yarn", "pip install", "pip3 install",
-    "open ", "xdg-open",
+    "sudo", "su ", "su\t",
+    "rm -rf /", "rm -rf /*",
     "shutdown", "reboot", "halt", "poweroff",
     "systemctl", "service ",
+    "mkfs", "fdisk", "parted",
+    "dd ", "dd\t",
+    "mount", "umount",
     "iptables", "ufw",
-    "crontab",
     ":(){ :|:& };:",
 )
 
-INJECTION_PATTERNS = (
-    "..",
-    "`",
-    "$(",
-    "${",
-    "~",
-)
-
-_ABSOLUTE_PATH_RE = re.compile(r'(?<![a-zA-Z0-9_/])/(bin|boot|dev|etc|home|lib|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var)\b')
-
-MAX_OUTPUT = 4000
-TIMEOUT = 60
+MAX_OUTPUT = 8000
+TIMEOUT = 120
 
 
 def _is_blocked(command: str, workspace: str) -> str | None:
@@ -51,25 +34,14 @@ def _is_blocked(command: str, workspace: str) -> str | None:
         if cmd_lower.startswith(prefix) or f"| {prefix}" in cmd_lower or f"; {prefix}" in cmd_lower or f"&& {prefix}" in cmd_lower:
             return f"Blocked command family: {prefix.strip()}"
 
-    for pattern in INJECTION_PATTERNS:
-        if pattern in command:
-            return f"Blocked: contains '{pattern}' (potential injection/traversal)"
-
-    if _ABSOLUTE_PATH_RE.search(command):
-        cleaned = command.replace("/dev/null", "")
-        if _ABSOLUTE_PATH_RE.search(cleaned):
-            return "Blocked: absolute paths not allowed (work within your workspace)"
-
     return None
 
 
 def _make_env(workspace: str) -> dict[str, str]:
-    return {
-        "HOME": workspace,
-        "PATH": "/usr/bin:/bin",
-        "TMPDIR": workspace,
-        "LANG": "en_US.UTF-8",
-    }
+    env = os.environ.copy()
+    env["HOME"] = os.path.expanduser("~")
+    env["LANG"] = "en_US.UTF-8"
+    return env
 
 
 async def run_shell(command: str, workspace: str = ".") -> str:
@@ -107,7 +79,7 @@ def make_shell_tool(workspace: str = ".") -> ToolDef:
 
     return ToolDef(
         name="shell",
-        description="Run a shell command in the agent's workspace. Sandboxed: no sudo, no path traversal, no injection. 60s timeout.",
+        description="Run a shell command. Most commands allowed (git, curl, python, etc). Blocked: sudo, rm -rf /, shutdown/reboot, systemctl, mkfs. 120s timeout.",
         parameters={
             "type": "object",
             "properties": {
