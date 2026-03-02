@@ -24,7 +24,7 @@ from agentsmith import (
 from agentsmith.gateways import CLIGateway, IncomingMessage, OutgoingMessage
 from agentsmith.memory import MemoryStream
 from agentsmith.tools.shell import run_shell
-from agentsmith.tools.web import web_search, fetch_url
+from agentsmith.tools.web import search_web, fetch_url
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)

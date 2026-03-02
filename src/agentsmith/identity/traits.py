@@ -70,6 +70,8 @@ class TraitSet:
 def derive_traits(
     seed: bytes,
     domain_pool: list[str] | None = None,
+    style_pool: list[str] | None = None,
+    temperament_pool: list[str] | None = None,
     num_domains: int = 3,
     num_styles: int = 2,
 ) -> TraitSet:
@@ -82,6 +84,10 @@ def derive_traits(
         domain_pool = DEFAULT_DOMAINS
     if len(domain_pool) < num_domains:
         domain_pool = domain_pool + DEFAULT_DOMAINS
+    if style_pool is None:
+        style_pool = THINKING_STYLES
+    if temperament_pool is None:
+        temperament_pool = TEMPERAMENTS
 
     h = hashlib.sha512(seed).digest()
 
@@ -113,8 +119,8 @@ def derive_traits(
     temperament_offset = num_domains * 4 + num_styles * 4
 
     domains = pick_unique(domain_pool, domain_offsets, rehash_base=10)
-    styles = pick_unique(THINKING_STYLES, style_offsets, rehash_base=20)
-    temperament = pick(TEMPERAMENTS, temperament_offset)
+    styles = pick_unique(style_pool, style_offsets, rehash_base=20)
+    temperament = pick(temperament_pool, temperament_offset)
 
     return TraitSet(
         domains=domains,
