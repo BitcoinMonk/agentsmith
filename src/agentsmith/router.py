@@ -6,13 +6,26 @@ import os
 from typing import Any
 
 from .adapters.base import ModelAdapter
-from .adapters.openai_compat import OpenAICompatAdapter
-from .adapters.anthropic import AnthropicAdapter
 
-ADAPTER_CLASSES: dict[str, type[ModelAdapter]] = {
-    "openai_compat": OpenAICompatAdapter,
-    "anthropic": AnthropicAdapter,
-}
+# Lazy adapter registry — only import when actually used
+_adapter_registry: dict[str, type[ModelAdapter]] | None = None
+
+
+def _get_adapter_classes() -> dict[str, type[ModelAdapter]]:
+    global _adapter_registry
+    if _adapter_registry is None:
+        _adapter_registry = {}
+        try:
+            from .adapters.openai_compat import OpenAICompatAdapter
+            _adapter_registry["openai_compat"] = OpenAICompatAdapter
+        except ImportError:
+            pass
+        try:
+            from .adapters.anthropic import AnthropicAdapter
+            _adapter_registry["anthropic"] = AnthropicAdapter
+        except ImportError:
+            pass
+    return _adapter_registry
 
 TASK_TYPES = ("thinking", "scoring", "embedding", "reflection", "planning")
 
@@ -26,7 +39,7 @@ class ModelRouter:
 
     def register_adapter_class(self, name: str, cls: type[ModelAdapter]):
         """Register a custom adapter class for use in routing configs."""
-        ADAPTER_CLASSES[name] = cls
+        _get_adapter_classes()[name] = cls
 
     def _resolve_env(self, val: str | None) -> str | None:
         if val and val.startswith("${") and val.endswith("}"):
@@ -42,7 +55,7 @@ class ModelRouter:
             raise ValueError(f"Unknown model: {model_name}")
 
         adapter_type = defn["adapter"]
-        cls = ADAPTER_CLASSES.get(adapter_type)
+        cls = _get_adapter_classes().get(adapter_type)
         if not cls:
             raise ValueError(f"Unknown adapter type: {adapter_type}")
 
